@@ -12,6 +12,7 @@ from remediation.actions import (
     ResourceType,
 )
 from remediation.executor import RemediationExecutor
+from remediation.safety import SafetyPolicyProvider
 from remediation.service import RemediationService
 
 
@@ -21,9 +22,11 @@ router = APIRouter(
 )
 
 
-_service: RemediationService = RemediationService(
+_DEFAULT_SERVICE: RemediationService = RemediationService(
     executor=RemediationExecutor(),
+    policy_provider=SafetyPolicyProvider(),
 )
+_service: RemediationService = _DEFAULT_SERVICE
 
 
 def configure_remediation_service(
@@ -108,6 +111,20 @@ def remediation_dry_run(
 def remediation_execute(
     request: RemediationRequest,
 ) -> RemediationResponse:
+    if _service is _DEFAULT_SERVICE:
+        return RemediationResponse(
+            action_type=request.action_type,
+            resource_type=request.resource_type,
+            namespace=request.namespace,
+            resource_name=request.resource_name,
+            dry_run=False,
+            success=False,
+            message=(
+                "Explicit human approval is required for remediation execution. "
+                "Create and approve a request via /api/v1/remediation/approvals."
+            ),
+        )
+
     try:
         action = _build_action(request)
     except ValueError as exc:

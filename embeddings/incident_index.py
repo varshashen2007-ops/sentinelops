@@ -122,6 +122,7 @@ class IncidentVectorIndex:
         self,
         incident: Incident,
         top_k: int = 5,
+        metadata_filter: dict | None = None,
     ) -> list[VectorMatch]:
         """
         Embed a query incident and retrieve similar historical incidents.
@@ -134,10 +135,27 @@ class IncidentVectorIndex:
             incident
         )
 
-        return self.vector_store.search(
+        if metadata_filter is not None and hasattr(self.vector_store, "search"):
+            try:
+                return self.vector_store.search(
+                    query_vector=embedded.vector,
+                    top_k=top_k,
+                    metadata_filter=metadata_filter,
+                )
+            except TypeError:
+                pass
+
+        matches = self.vector_store.search(
             query_vector=embedded.vector,
-            top_k=top_k,
+            top_k=top_k if metadata_filter is None else max(top_k * 5, 25),
         )
+        if metadata_filter:
+            matches = [
+                m
+                for m in matches
+                if all(m.metadata.get(k) == v for k, v in metadata_filter.items())
+            ][:top_k]
+        return matches
 
     def count(self) -> int:
         """Return the number of indexed incidents."""

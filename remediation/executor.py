@@ -7,6 +7,7 @@ from counterfactual.approval import ApprovalRequest
 from remediation.actions import ActionResult, ActionType, RemediationAction
 from remediation.dry_run import DryRunValidator
 from remediation.model import RemediationResult
+from remediation.safety import build_rollback_guidance, is_valid_k8s_name
 
 
 class KubernetesRemediationClient(Protocol):
@@ -257,6 +258,17 @@ class RemediationExecutor:
         *,
         dry_run: bool,
     ) -> ActionResult:
+        if not is_valid_k8s_name(action.namespace) or not is_valid_k8s_name(action.resource_name):
+            return ActionResult(
+                action_type=action.action_type,
+                resource_type=action.resource_type,
+                namespace=action.namespace,
+                resource_name=action.resource_name,
+                dry_run=dry_run,
+                success=False,
+                message="Invalid Kubernetes namespace or resource_name format.",
+            )
+
         validation = self.dry_run_validator.validate(action)
 
         if not validation.valid:
@@ -270,6 +282,8 @@ class RemediationExecutor:
                 message=validation.message,
             )
 
+        before_state = self._capture_state(action)
+
         if dry_run:
             return ActionResult(
                 action_type=action.action_type,
@@ -279,6 +293,11 @@ class RemediationExecutor:
                 dry_run=True,
                 success=True,
                 message=validation.message,
+                details={
+                    "before_state": before_state,
+                    "rollback_guidance": build_rollback_guidance(action, before_state),
+                    "cluster_connected": self.apps_api is not None,
+                },
             )
 
         if self.apps_api is None:
@@ -290,29 +309,98 @@ class RemediationExecutor:
                 dry_run=False,
                 success=False,
                 message="Kubernetes Apps API is not configured.",
+                details={"before_state": before_state},
             )
 
-        if action.action_type is ActionType.RESTART:
-            return self._restart(action)
+        try:
+            if action.action_type is ActionType.RESTART:
+                result = self._restart(action)
+            elif action.action_type is ActionType.SCALE:
+                result = self._scale(action)
+            elif action.action_type is ActionType.ROLLBACK:
+                result = self._rollback(action)
+            elif action.action_type is ActionType.PATCH:
+                result = self._patch(action)
+            else:
+                return ActionResult(
+                    action_type=action.action_type,
+                    resource_type=action.resource_type,
+                    namespace=action.namespace,
+                    resource_name=action.resource_name,
+                    dry_run=False,
+                    success=False,
+                    message="Unsupported remediation action.",
+                )
+        except Exception as exc:
+            return ActionResult(
+                action_type=action.action_type,
+                resource_type=action.resource_type,
+                namespace=action.namespace,
+                resource_name=action.resource_name,
+                dry_run=False,
+                success=False,
+                message=f"Kubernetes remediation execution failed: {exc}",
+                details={
+                    "error_type": type(exc).__name__,
+                    "before_state": before_state,
+                },
+            )
 
-        if action.action_type is ActionType.SCALE:
-            return self._scale(action)
-
-        if action.action_type is ActionType.ROLLBACK:
-            return self._rollback(action)
-
-        if action.action_type is ActionType.PATCH:
-            return self._patch(action)
-
+        after_state = self._capture_state(action)
+        details = dict(result.details)
+        details["before_state"] = before_state
+        details["after_state"] = after_state
+        details["rollback_guidance"] = build_rollback_guidance(action, before_state)
         return ActionResult(
-            action_type=action.action_type,
-            resource_type=action.resource_type,
-            namespace=action.namespace,
-            resource_name=action.resource_name,
-            dry_run=False,
-            success=False,
-            message="Unsupported remediation action.",
+            action_type=result.action_type,
+            resource_type=result.resource_type,
+            namespace=result.namespace,
+            resource_name=result.resource_name,
+            dry_run=result.dry_run,
+            success=result.success,
+            message=result.message,
+            details=details,
         )
+
+    def _capture_state(self, action: RemediationAction) -> dict[str, Any] | None:
+        if self.apps_api is None:
+            return None
+        try:
+            if action.resource_type.value == "deployment" and hasattr(
+                self.apps_api, "read_namespaced_deployment"
+            ):
+                obj = self.apps_api.read_namespaced_deployment(
+                    name=action.resource_name,
+                    namespace=action.namespace,
+                )
+            elif action.resource_type.value == "statefulset" and hasattr(
+                self.apps_api, "read_namespaced_stateful_set"
+            ):
+                obj = self.apps_api.read_namespaced_stateful_set(
+                    name=action.resource_name,
+                    namespace=action.namespace,
+                )
+            else:
+                return None
+
+            spec = getattr(obj, "spec", None)
+            status = getattr(obj, "status", None)
+            replicas = getattr(spec, "replicas", None)
+            ready = getattr(status, "ready_replicas", None)
+            available = getattr(status, "available_replicas", None)
+            updated = getattr(status, "updated_replicas", None)
+            snapshot: dict[str, Any] = {}
+            if isinstance(replicas, int) and not isinstance(replicas, bool):
+                snapshot["replicas"] = replicas
+            if isinstance(ready, int) and not isinstance(ready, bool):
+                snapshot["ready_replicas"] = ready
+            if isinstance(available, int) and not isinstance(available, bool):
+                snapshot["available_replicas"] = available
+            if isinstance(updated, int) and not isinstance(updated, bool):
+                snapshot["updated_replicas"] = updated
+            return snapshot or None
+        except Exception:
+            return None
 
     def _restart(self, action: RemediationAction) -> ActionResult:
         patch = {

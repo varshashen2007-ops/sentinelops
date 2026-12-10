@@ -12,13 +12,53 @@ class LokiCollector(BaseCollector):
 
     source = "loki"
 
-    def __init__(self, endpoint: str | None = None) -> None:
+    def __init__(self, endpoint: str | None = None, timeout: float = 10.0) -> None:
         self.endpoint = endpoint
+        self.timeout = timeout
 
     def _require_endpoint(self) -> str:
         if not self.endpoint:
             raise ValueError("Loki endpoint is required.")
         return self.endpoint.rstrip("/")
+
+    async def health_check(self) -> dict[str, Any]:
+        if not self.endpoint:
+            return {"available": False, "endpoint": None, "error": "Loki endpoint is not configured"}
+        endpoint = self.endpoint.rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=min(5.0, self.timeout)) as client:
+                resp = await client.get(f"{endpoint}/ready")
+                if resp.status_code < 400:
+                    return {"available": True, "endpoint": endpoint, "error": None}
+                return {
+                    "available": False,
+                    "endpoint": endpoint,
+                    "error": f"HTTP {resp.status_code}",
+                }
+        except Exception as exc:
+            return {"available": False, "endpoint": endpoint, "error": str(exc)}
+
+    async def collect_namespace_logs(
+        self,
+        *,
+        namespace: str | None = None,
+        pod: str | None = None,
+        service: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        limit: int = 100,
+    ) -> list[Evidence]:
+        selectors: list[str] = []
+        if namespace:
+            selectors.append(f'namespace="{namespace}"')
+        if pod:
+            selectors.append(f'pod="{pod}"')
+        if service:
+            selectors.append(f'app="{service}"')
+        if not selectors:
+            selectors.append('namespace=~".+"')
+        query = "{" + ",".join(selectors) + "}"
+        return await self.collect(query=query, start=start, end=end, limit=limit)
 
     async def collect(
         self,

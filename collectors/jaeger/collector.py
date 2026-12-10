@@ -7,8 +7,34 @@ from models.evidence import Evidence
 
 
 class JaegerCollector:
-    def __init__(self, endpoint: str | None = None):
+    def __init__(self, endpoint: str | None = None, timeout: float = 10.0):
         self.endpoint = endpoint.rstrip("/") if endpoint else None
+        self.timeout = timeout
+
+    async def health_check(self) -> dict[str, Any]:
+        if not self.endpoint:
+            return {"available": False, "endpoint": None, "error": "Jaeger endpoint is not configured"}
+        try:
+            async with httpx.AsyncClient(timeout=min(5.0, self.timeout)) as client:
+                resp = await client.get(f"{self.endpoint}/api/services")
+                if resp.status_code < 400:
+                    return {"available": True, "endpoint": self.endpoint, "error": None}
+                return {
+                    "available": False,
+                    "endpoint": self.endpoint,
+                    "error": f"HTTP {resp.status_code}",
+                }
+        except Exception as exc:
+            return {"available": False, "endpoint": self.endpoint, "error": str(exc)}
+
+    async def list_services(self) -> list[str]:
+        if not self.endpoint:
+            raise ValueError("Jaeger endpoint is required")
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.get(f"{self.endpoint}/api/services")
+            response.raise_for_status()
+            payload = response.json()
+        return payload.get("data", []) or []
 
     async def search_traces(
         self,

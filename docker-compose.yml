@@ -1,0 +1,59 @@
+services:
+  sentinelops:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinelops-app
+    ports:
+      - "8000:8000"
+    environment:
+      SENTINELOPS_ENVIRONMENT: ${SENTINELOPS_ENVIRONMENT:-production}
+      SENTINELOPS_DB_PATH: /app/data/sentinelops.db
+      SENTINELOPS_CORS_ORIGINS: ${SENTINELOPS_CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://prometheus:9090}
+      LOKI_URL: ${LOKI_URL:-http://loki:3100}
+      JAEGER_URL: ${JAEGER_URL:-http://jaeger:16686}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      SENTINELOPS_EMBEDDING_PROVIDER: ${SENTINELOPS_EMBEDDING_PROVIDER:-deterministic}
+      SENTINELOPS_ALLOW_DEMO_MODE: ${SENTINELOPS_ALLOW_DEMO_MODE:-true}
+    volumes:
+      - sentinelops_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    profiles: ["observability"]
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.1.1
+    profiles: ["observability"]
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    profiles: ["observability"]
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+    restart: unless-stopped
+
+volumes:
+  sentinelops_data:

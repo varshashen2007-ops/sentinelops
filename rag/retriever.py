@@ -33,15 +33,29 @@ class IncidentRetriever:
         self,
         incident: Incident,
         top_k: int = 5,
+        metadata_filter: dict | None = None,
     ) -> list[RetrievedIncident]:
         """
         Retrieve the most semantically similar historical incidents.
         """
 
-        matches: list[VectorMatch] = self.incident_index.search_similar(
-            incident=incident,
-            top_k=top_k,
-        )
+        if metadata_filter is not None:
+            try:
+                matches: list[VectorMatch] = self.incident_index.search_similar(
+                    incident=incident,
+                    top_k=top_k,
+                    metadata_filter=metadata_filter,
+                )
+            except TypeError:
+                matches = self.incident_index.search_similar(
+                    incident=incident,
+                    top_k=top_k,
+                )
+        else:
+            matches = self.incident_index.search_similar(
+                incident=incident,
+                top_k=top_k,
+            )
 
         return [
             RetrievedIncident(

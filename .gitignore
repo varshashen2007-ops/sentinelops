@@ -9,6 +9,8 @@ data/public/
 data/*.csv
 data/*.jsonl
 data/*.joblib
+data/*.db
+data/*.db-*
 
 # Local working backups
 *.pre_rag_backup

@@ -1,30 +1,127 @@
 from datetime import datetime, timezone
+from typing import Any
 
 from kubernetes import client, config
+from kubernetes.client.exceptions import ApiException
 
 from collectors.base import BaseCollector
 from models.evidence import Evidence
 
 
 class KubernetesCollector(BaseCollector):
-    def __init__(self):
-        config.load_kube_config()
-        self.core_api = client.CoreV1Api()
-        self.apps_api = client.AppsV1Api()
+    def __init__(
+        self,
+        *,
+        kubeconfig_path: str | None = None,
+        in_cluster: bool = False,
+        namespace: str | None = None,
+        allow_unavailable: bool = False,
+        request_timeout: int = 10,
+    ):
+        self.namespace = namespace
+        self.request_timeout = request_timeout
+        self.available = False
+        self.connection_mode = "unconfigured"
+        self.last_error: str | None = None
+        self.core_api: Any = None
+        self.apps_api: Any = None
 
-    def collect(self) -> list[Evidence]:
-        evidence = []
+        try:
+            if in_cluster:
+                config.load_incluster_config()
+                self.connection_mode = "in_cluster"
+            elif kubeconfig_path:
+                config.load_kube_config(config_file=kubeconfig_path)
+                self.connection_mode = "kubeconfig"
+            else:
+                try:
+                    config.load_kube_config()
+                    self.connection_mode = "kubeconfig"
+                except config.ConfigException:
+                    config.load_incluster_config()
+                    self.connection_mode = "in_cluster"
 
-        evidence.extend(self.collect_pods())
-        evidence.extend(self.collect_events())
-        evidence.extend(self.collect_deployments())
-        evidence.extend(self.collect_services())
-        evidence.extend(self.collect_nodes())
+            self.core_api = client.CoreV1Api()
+            self.apps_api = client.AppsV1Api()
+            self.available = True
+        except Exception as exc:
+            self.last_error = str(exc)
+            if not allow_unavailable:
+                raise
+
+    def health_check(self) -> dict[str, Any]:
+        if not self.available or self.core_api is None:
+            return {
+                "available": False,
+                "mode": self.connection_mode,
+                "error": self.last_error or "Kubernetes client not configured",
+            }
+        try:
+            self.core_api.list_namespace(_request_timeout=min(5, self.request_timeout))
+            return {
+                "available": True,
+                "mode": self.connection_mode,
+                "error": None,
+            }
+        except ApiException as exc:
+            if exc.status == 403 and self.namespace:
+                try:
+                    self.core_api.list_namespaced_pod(
+                        namespace=self.namespace,
+                        limit=1,
+                        _request_timeout=min(5, self.request_timeout),
+                    )
+                    return {
+                        "available": True,
+                        "mode": self.connection_mode,
+                        "scoped_namespace": self.namespace,
+                        "error": None,
+                    }
+                except Exception as inner_exc:
+                    return {
+                        "available": False,
+                        "mode": self.connection_mode,
+                        "error": str(inner_exc),
+                    }
+            return {
+                "available": False,
+                "mode": self.connection_mode,
+                "error": f"Kubernetes API error ({exc.status}): {exc.reason}",
+            }
+        except Exception as exc:
+            return {
+                "available": False,
+                "mode": self.connection_mode,
+                "error": str(exc),
+            }
+
+    def collect(self, namespace: str | None = None) -> list[Evidence]:
+        if not self.available or self.core_api is None:
+            return []
+        target_ns = namespace or self.namespace
+        evidence: list[Evidence] = []
+
+        evidence.extend(self.collect_pods(namespace=target_ns))
+        evidence.extend(self.collect_events(namespace=target_ns))
+        evidence.extend(self.collect_deployments(namespace=target_ns))
+        evidence.extend(self.collect_services(namespace=target_ns))
+        if target_ns is None:
+            try:
+                evidence.extend(self.collect_nodes())
+            except ApiException:
+                # Least-privilege namespaced roles may not have node list permissions.
+                pass
 
         return evidence
 
-    def collect_pods(self) -> list[Evidence]:
-        pods = self.core_api.list_pod_for_all_namespaces()
+    def collect_pods(self, namespace: str | None = None) -> list[Evidence]:
+        if not self.available or self.core_api is None:
+            return []
+        target_ns = namespace or self.namespace
+        if target_ns:
+            pods = self.core_api.list_namespaced_pod(namespace=target_ns)
+        else:
+            pods = self.core_api.list_pod_for_all_namespaces()
 
         evidence = []
 
@@ -115,8 +212,14 @@ class KubernetesCollector(BaseCollector):
 
         return evidence
 
-    def collect_events(self) -> list[Evidence]:
-        events = self.core_api.list_event_for_all_namespaces()
+    def collect_events(self, namespace: str | None = None) -> list[Evidence]:
+        if not self.available or self.core_api is None:
+            return []
+        target_ns = namespace or self.namespace
+        if target_ns:
+            events = self.core_api.list_namespaced_event(namespace=target_ns)
+        else:
+            events = self.core_api.list_event_for_all_namespaces()
 
         evidence = []
 
@@ -159,8 +262,14 @@ class KubernetesCollector(BaseCollector):
 
         return evidence
 
-    def collect_deployments(self) -> list[Evidence]:
-        deployments = self.apps_api.list_deployment_for_all_namespaces()
+    def collect_deployments(self, namespace: str | None = None) -> list[Evidence]:
+        if not self.available or self.apps_api is None:
+            return []
+        target_ns = namespace or self.namespace
+        if target_ns:
+            deployments = self.apps_api.list_namespaced_deployment(namespace=target_ns)
+        else:
+            deployments = self.apps_api.list_deployment_for_all_namespaces()
 
         evidence = []
 
@@ -186,8 +295,14 @@ class KubernetesCollector(BaseCollector):
 
         return evidence
 
-    def collect_services(self) -> list[Evidence]:
-        services = self.core_api.list_service_for_all_namespaces()
+    def collect_services(self, namespace: str | None = None) -> list[Evidence]:
+        if not self.available or self.core_api is None:
+            return []
+        target_ns = namespace or self.namespace
+        if target_ns:
+            services = self.core_api.list_namespaced_service(namespace=target_ns)
+        else:
+            services = self.core_api.list_service_for_all_namespaces()
 
         evidence = []
 

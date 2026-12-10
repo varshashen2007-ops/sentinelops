@@ -15,7 +15,11 @@ class PrometheusCollector(TelemetryAdapter):
 
     source = "prometheus"
 
-    def __init__(self, endpoint: str | None = None) -> None:
+    def __init__(
+        self,
+        endpoint: str | None = None,
+        timeout: float = 10.0,
+    ) -> None:
         self.endpoint = endpoint or os.getenv("PROMETHEUS_URL")
 
         if not self.endpoint:
@@ -24,6 +28,23 @@ class PrometheusCollector(TelemetryAdapter):
             )
 
         self.endpoint = self.endpoint.rstrip("/")
+        self.timeout = timeout
+
+    def health_check(self) -> dict[str, Any]:
+        """Check connectivity to the Prometheus HTTP API."""
+        try:
+            url = f"{self.endpoint}/-/ready"
+            req = Request(url, method="GET")
+            with urlopen(req, timeout=min(5.0, self.timeout)) as resp:
+                if 200 <= resp.status < 300:
+                    return {"available": True, "endpoint": self.endpoint, "error": None}
+        except Exception:
+            pass
+        try:
+            self.instant_query("up")
+            return {"available": True, "endpoint": self.endpoint, "error": None}
+        except Exception as exc:
+            return {"available": False, "endpoint": self.endpoint, "error": str(exc)}
 
     def _request(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         """Execute a Prometheus HTTP API request."""
@@ -35,7 +56,7 @@ class PrometheusCollector(TelemetryAdapter):
             method="GET",
         )
 
-        with urlopen(request, timeout=10) as response:
+        with urlopen(request, timeout=self.timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
 
         if payload.get("status") != "success":

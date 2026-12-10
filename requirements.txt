@@ -2,9 +2,12 @@ fastapi
 uvicorn[standard]
 kubernetes
 httpx
+requests
 pydantic
 pydantic-settings
 prometheus-api-client
+numpy
+pandas
 pytest
 pytest-asyncio
 sentence-transformers

@@ -1,3 +1,4 @@
+import inspect
 from typing import Any
 
 from models.evidence import Evidence
@@ -16,7 +17,10 @@ class TelemetryAccess:
         **kwargs: Any,
     ) -> list[Evidence]:
         """Collect normalized evidence from a registered telemetry source."""
-        return await self._registry.collect(source, **kwargs)
+        result = self._registry.collect(source, **kwargs)
+        if inspect.isawaitable(result):
+            return await result
+        return result
 
     async def metrics(self, **kwargs: Any) -> list[Evidence]:
         """Collect metrics telemetry."""

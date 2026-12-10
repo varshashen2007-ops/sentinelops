@@ -105,10 +105,14 @@ class SQLiteIncidentStore(IncidentStore):
 
     @staticmethod
     def _serialize(incident: "Incident") -> dict[str, Any]:
+        from dataclasses import asdict, is_dataclass
+
         if hasattr(incident, "model_dump"):
             return incident.model_dump(mode="json")
 
-        if hasattr(incident, "to_dict"):
+        if is_dataclass(incident):
+            payload = asdict(incident)
+        elif hasattr(incident, "to_dict"):
             payload = incident.to_dict()
         elif hasattr(incident, "__dict__"):
             payload = dict(incident.__dict__)
@@ -121,7 +125,15 @@ class SQLiteIncidentStore(IncidentStore):
 
     @staticmethod
     def _deserialize(data: str) -> "Incident":
-        from models.incident import Incident
+        from datetime import datetime
+        from incident_engine.dna import IncidentDNA
+        from models.incident import (
+            Incident,
+            IncidentDiagnosis,
+            IncidentOutcome,
+            IncidentResolution,
+            IncidentTimeline,
+        )
 
         payload = json.loads(data)
 
@@ -130,5 +142,20 @@ class SQLiteIncidentStore(IncidentStore):
 
         if hasattr(Incident, "from_dict"):
             return Incident.from_dict(payload)
+
+        if isinstance(payload.get("started_at"), str):
+            payload["started_at"] = datetime.fromisoformat(payload["started_at"])
+        if isinstance(payload.get("ended_at"), str):
+            payload["ended_at"] = datetime.fromisoformat(payload["ended_at"])
+        if isinstance(payload.get("dna"), dict):
+            payload["dna"] = IncidentDNA(**payload["dna"])
+        if isinstance(payload.get("timeline"), dict):
+            payload["timeline"] = IncidentTimeline(**payload["timeline"])
+        if isinstance(payload.get("diagnosis"), dict):
+            payload["diagnosis"] = IncidentDiagnosis(**payload["diagnosis"])
+        if isinstance(payload.get("resolution"), dict):
+            payload["resolution"] = IncidentResolution(**payload["resolution"])
+        if isinstance(payload.get("outcome"), dict):
+            payload["outcome"] = IncidentOutcome(**payload["outcome"])
 
         return Incident(**payload)

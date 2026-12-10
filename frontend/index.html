@@ -1,155 +1,570 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>SentinelOps</title>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SentinelOps — AI-powered Kubernetes incident investigation and safe remediation platform">
+    <title>SentinelOps | Incident Intelligence</title>
     <link rel="stylesheet" href="styles.css">
 </head>
-
 <body>
-    <header class="topbar">
-        <div>
-            <h1>SentinelOps</h1>
-            <p>Incident Operations Dashboard</p>
+
+<div class="mobile-overlay" id="mobile-overlay"></div>
+
+<div class="app-shell">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
+            <div class="brand-mark">S</div>
+            <div>
+                <div class="brand-name">SentinelOps</div>
+                <div class="brand-subtitle">Incident Time Machine</div>
+            </div>
         </div>
-    </header>
 
-    <main class="dashboard">
+        <nav class="navigation">
+            <div class="nav-section-title">OPERATIONS</div>
+            <button class="nav-item active" data-target="section-overview">
+                <span>Overview</span>
+            </button>
+            <button class="nav-item" data-target="section-incidents">
+                <span>Incidents</span>
+                <span class="nav-badge" id="sidebar-active-count">0</span>
+            </button>
+            <button class="nav-item" data-target="section-evidence">
+                <span>Evidence</span>
+            </button>
+            <button class="nav-item" data-target="section-timeline">
+                <span>Timeline</span>
+            </button>
 
-        <section class="summary-grid">
+            <div class="nav-section-title">INTELLIGENCE</div>
+            <button class="nav-item" data-target="section-diagnosis">
+                <span>AI Diagnosis</span>
+            </button>
+            <button class="nav-item" data-target="section-rag">
+                <span>RAG Memory</span>
+            </button>
+            <button class="nav-item" data-target="section-counterfactual">
+                <span>Counterfactuals</span>
+            </button>
 
-            <article class="card">
-                <h2>Incidents</h2>
-                <p id="incident-count">0</p>
-            </article>
+            <div class="nav-section-title">RESPONSE &amp; OPS</div>
+            <button class="nav-item" data-target="section-remediation">
+                <span>Remediation</span>
+            </button>
+            <button class="nav-item" data-target="section-audit">
+                <span>Audit Trail</span>
+            </button>
+            <button class="nav-item" data-target="section-health">
+                <span>System Health</span>
+            </button>
+        </nav>
 
-            <article class="card">
-                <h2>Active</h2>
-                <p id="active-count">0</p>
-            </article>
-
-            <article class="card">
-                <h2>Recommendations</h2>
-                <p id="recommendation-count">0</p>
-            </article>
-
-        </section>
-
-
-        <section class="card">
-            <h2>Incidents</h2>
-
-            <div id="incidents">
-                <p class="empty-state">
-                    No incidents loaded.
-                </p>
+        <div class="sidebar-bottom">
+            <div class="cluster-status" id="sidebar-cluster-status">
+                <div class="status-dot" id="sidebar-status-dot"></div>
+                <div>
+                    <strong id="sidebar-cluster-title">Checking integrations...</strong>
+                    <span id="sidebar-cluster-subtitle">Connecting to API</span>
+                </div>
             </div>
-        </section>
+            <div class="sidebar-version">SentinelOps v1.0</div>
+        </div>
+    </aside>
 
+    <!-- MAIN APPLICATION -->
+    <main class="main-content">
 
-        <section class="card">
-            <h2>Incident Detail</h2>
-
-            <div id="incident-detail">
-                <p class="empty-state">
-                    Select an incident to view details.
-                </p>
+        <!-- TOP BAR -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="mobile-menu" id="mobile-menu-btn" aria-label="Open navigation">☰</button>
+                <div>
+                    <div class="page-eyebrow">KUBERNETES INCIDENT OPERATIONS</div>
+                    <h1>Command Center</h1>
+                </div>
             </div>
-        </section>
 
+            <div class="topbar-right">
+                <div class="clock-chip">
+                    <span id="current-time">--:--</span>
+                    <small id="current-date"></small>
+                </div>
 
-        <section class="card">
-            <h2>Timeline</h2>
-
-            <div id="timeline">
-                <p class="empty-state">
-                    No timeline events loaded.
-                </p>
-            </div>
-        </section>
-
-
-        <section class="card">
-            <h2>Recommendations</h2>
-
-            <div id="recommendations">
-                <p class="empty-state">
-                    No recommendations loaded.
-                </p>
-            </div>
-        </section>
-
-
-        <section class="card">
-            <h2>Remediation</h2>
-
-            <div id="remediation-controls">
-
-                <label>
-                    Action
-
-                    <select id="remediation-action">
-                        <option value="restart">
-                            Restart
-                        </option>
-
-                        <option value="scale">
-                            Scale
-                        </option>
-
-                        <option value="rollback">
-                            Rollback
-                        </option>
-                    </select>
-                </label>
-
-
-                <label>
-                    Namespace
-
-                    <input
-                        id="remediation-namespace"
-                        value="default"
-                    >
-                </label>
-
-
-                <label>
-                    Resource
-
-                    <input
-                        id="remediation-resource"
-                        placeholder="deployment-name"
-                    >
-                </label>
-
-
-                <button id="dry-run-button">
-                    Dry Run
+                <button id="demo-mode-toggle" class="secondary-button compact-btn" type="button" title="Load explicit demo incidents into SQLite">
+                    Demo Mode: OFF
                 </button>
 
+                <div class="system-status" id="topbar-system-status">
+                    <span class="status-dot" id="topbar-status-dot"></span>
+                    <span id="topbar-status-text">CHECKING API</span>
+                </div>
 
-                <button id="execute-button">
-                    Execute
-                </button>
-
-
-                <p id="remediation-result"></p>
-
+                <div class="environment-pill" id="environment-pill">PRODUCTION API</div>
             </div>
-        </section>
+        </header>
 
+        <!-- GLOBAL STATUS / ERROR / DEMO BANNER -->
+        <div id="global-banner" class="global-banner" hidden></div>
+
+        <!-- PAGE CONTENT -->
+        <div class="page-content">
+
+            <!-- HERO + INVESTIGATION LAUNCHER -->
+            <section class="hero-section" id="section-overview">
+                <div>
+                    <div class="hero-label">KUBERNETES INCIDENT TIME MACHINE</div>
+                    <h2>
+                        Investigate incidents.
+                        <span>Remediate with proof.</span>
+                    </h2>
+                    <p>
+                        Correlate Kubernetes state, Prometheus metrics, Loki logs, and Jaeger traces
+                        into evidence-grounded root-cause analysis, RAG incident memory, counterfactual
+                        simulations, and human-approved remediation.
+                    </p>
+
+                    <form id="investigate-form" class="investigate-bar">
+                        <input id="investigate-namespace" type="text" placeholder="Namespace (e.g. default)">
+                        <input id="investigate-service" type="text" placeholder="Service / Deployment">
+                        <input id="investigate-title" type="text" placeholder="Symptom / Title (optional)">
+                        <button id="investigate-button" class="primary-button" type="submit">
+                            Scan &amp; Investigate
+                        </button>
+                    </form>
+                </div>
+
+                <div class="hero-status-card">
+                    <div class="hero-status-header">
+                        <span class="status-dot" id="hero-status-dot"></span>
+                        Platform Status
+                    </div>
+                    <div class="hero-status-value" id="hero-status-value">Connecting...</div>
+                    <div class="hero-status-meta" id="hero-status-meta">Verifying backend &amp; telemetry</div>
+                </div>
+            </section>
+
+            <!-- KPI GRID -->
+            <section class="metric-grid">
+                <article class="metric-card">
+                    <div class="metric-top">
+                        <span>ACTIVE INCIDENTS</span>
+                        <span class="metric-icon danger">!</span>
+                    </div>
+                    <div id="active-count" class="metric-value">0</div>
+                    <div class="metric-description">Incidents requiring attention</div>
+                </article>
+
+                <article class="metric-card">
+                    <div class="metric-top">
+                        <span>TOTAL INCIDENTS</span>
+                    </div>
+                    <div id="incident-count" class="metric-value">0</div>
+                    <div class="metric-description">Persisted incident records</div>
+                </article>
+
+                <article class="metric-card">
+                    <div class="metric-top">
+                        <span>RECOMMENDATIONS</span>
+                    </div>
+                    <div id="recommendation-count" class="metric-value">0</div>
+                    <div class="metric-description">Ranked counterfactual actions</div>
+                </article>
+
+                <article class="metric-card">
+                    <div class="metric-top">
+                        <span>EVIDENCE ITEMS</span>
+                    </div>
+                    <div id="evidence-count" class="metric-value">0</div>
+                    <div class="metric-description">Correlated telemetry signals</div>
+                </article>
+            </section>
+
+            <!-- INCIDENT QUEUE + OVERVIEW -->
+            <section class="workspace-grid" id="section-incidents">
+
+                <!-- INCIDENT LIST -->
+                <section class="panel incidents-panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">INCIDENT QUEUE</div>
+                            <h3>Active &amp; Recent Incidents</h3>
+                        </div>
+                        <button id="refresh-incidents-button" class="panel-action" type="button">
+                            Refresh
+                        </button>
+                    </div>
+
+                    <div class="incident-toolbar">
+                        <div class="search-box">
+                            <input id="incident-search" type="text" placeholder="Search incidents...">
+                        </div>
+
+                        <select id="severity-filter">
+                            <option value="all">All severities</option>
+                            <option value="critical">Critical</option>
+                            <option value="high">High</option>
+                            <option value="medium">Medium</option>
+                            <option value="low">Low</option>
+                            <option value="warning">Warning</option>
+                        </select>
+
+                        <select id="status-filter">
+                            <option value="all">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="resolved">Resolved</option>
+                        </select>
+                    </div>
+
+                    <div id="incidents" class="incident-list">
+                        <div class="empty-dashboard">
+                            <strong>Loading incidents...</strong>
+                            <span>Fetching incident queue from backend.</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- INCIDENT OVERVIEW -->
+                <section class="panel incident-overview-panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">INCIDENT COMMAND</div>
+                            <h3>Incident Overview</h3>
+                        </div>
+                        <div class="header-pills">
+                            <span id="incident-origin-pill" class="origin-pill" hidden>LIVE</span>
+                            <div id="incident-status-pill" class="status-pill neutral">NO INCIDENT</div>
+                        </div>
+                    </div>
+
+                    <div id="incident-detail" class="incident-overview">
+                        <div class="empty-dashboard large">
+                            <strong>Select an incident</strong>
+                            <span>
+                                Choose an incident from the queue or click Scan &amp; Investigate
+                                to start a real telemetry investigation.
+                            </span>
+                        </div>
+                    </div>
+                </section>
+
+            </section>
+
+            <!-- TELEMETRY + AI DIAGNOSIS -->
+            <section class="analysis-grid" id="section-diagnosis">
+
+                <!-- TELEMETRY -->
+                <section class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">OBSERVABILITY</div>
+                            <h3>Telemetry Signals</h3>
+                        </div>
+                        <span class="live-indicator" id="telemetry-source-badge">
+                            <span class="status-dot"></span>
+                            OBSERVED
+                        </span>
+                    </div>
+
+                    <div class="telemetry-grid">
+                        <div class="telemetry-card">
+                            <div class="telemetry-label">CPU</div>
+                            <div id="cpu-value" class="telemetry-value">--</div>
+                            <div class="telemetry-bar"><span id="cpu-bar"></span></div>
+                            <small id="cpu-meta">No sample collected</small>
+                        </div>
+
+                        <div class="telemetry-card">
+                            <div class="telemetry-label">MEMORY</div>
+                            <div id="memory-value" class="telemetry-value">--</div>
+                            <div class="telemetry-bar"><span id="memory-bar"></span></div>
+                            <small id="memory-meta">No sample collected</small>
+                        </div>
+
+                        <div class="telemetry-card">
+                            <div class="telemetry-label">ERROR RATE</div>
+                            <div id="error-value" class="telemetry-value">--</div>
+                            <div class="telemetry-bar"><span id="error-bar"></span></div>
+                            <small id="error-meta">No sample collected</small>
+                        </div>
+
+                        <div class="telemetry-card">
+                            <div class="telemetry-label">LATENCY</div>
+                            <div id="latency-value" class="telemetry-value">--</div>
+                            <div class="telemetry-bar"><span id="latency-bar"></span></div>
+                            <small id="latency-meta">No sample collected</small>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- AI DIAGNOSIS -->
+                <section class="panel diagnosis-panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">INTELLIGENCE ENGINE</div>
+                            <h3>Root Cause Analysis</h3>
+                        </div>
+                        <div class="ai-badge" id="diagnosis-provider-badge">GROUNDED AI</div>
+                    </div>
+
+                    <div id="diagnosis-content">
+                        <div class="ai-empty">
+                            <strong>Awaiting incident analysis</strong>
+                            <span>Select an incident to inspect evidence-grounded diagnosis.</span>
+                        </div>
+                    </div>
+                </section>
+
+            </section>
+
+            <!-- EVIDENCE + TIMELINE -->
+            <section class="analysis-grid">
+
+                <!-- EVIDENCE EXPLORER -->
+                <section class="panel" id="section-evidence">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">EVIDENCE EXPLORER</div>
+                            <h3>Correlated Evidence</h3>
+                        </div>
+                        <div class="header-pills">
+                            <select id="evidence-source-filter" class="compact-select">
+                                <option value="all">All sources</option>
+                                <option value="kubernetes">Kubernetes</option>
+                                <option value="prometheus">Prometheus</option>
+                                <option value="loki">Loki</option>
+                                <option value="jaeger">Jaeger</option>
+                            </select>
+                            <span id="evidence-panel-count" class="count-chip">0 ITEMS</span>
+                        </div>
+                    </div>
+
+                    <div id="evidence" class="evidence-list">
+                        <div class="empty-dashboard">
+                            <strong>No evidence selected</strong>
+                            <span>Evidence collected from telemetry sources will appear here.</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TIMELINE -->
+                <section class="panel" id="section-timeline">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">INCIDENT TIME MACHINE</div>
+                            <h3>Event Timeline</h3>
+                        </div>
+                    </div>
+
+                    <div id="timeline" class="timeline">
+                        <div class="empty-dashboard">
+                            <strong>Timeline unavailable</strong>
+                            <span>Select an incident to load its chronological events.</span>
+                        </div>
+                    </div>
+                </section>
+
+            </section>
+
+            <!-- RAG SIMILAR HISTORICAL INCIDENTS -->
+            <section class="panel" id="section-rag">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-kicker">RAG INCIDENT MEMORY</div>
+                        <h3>Similar Historical Incidents</h3>
+                    </div>
+                    <span id="similar-count-chip" class="count-chip">0 MATCHES</span>
+                </div>
+
+                <div id="similar-incidents" class="recommendations-grid">
+                    <div class="empty-dashboard">
+                        <strong>No historical matches loaded</strong>
+                        <span>Select an incident to retrieve similar past incidents from RAG memory.</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RECOMMENDATIONS -->
+            <section class="panel recommendations-panel">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-kicker">RESPONSE INTELLIGENCE</div>
+                        <h3>Recommended Actions</h3>
+                    </div>
+                    <div class="risk-badge">HUMAN APPROVAL REQUIRED</div>
+                </div>
+
+                <div id="recommendations" class="recommendations-grid">
+                    <div class="empty-dashboard">
+                        <strong>No response recommendations</strong>
+                        <span>Ranked remediation recommendations will appear once an incident is analyzed.</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- COUNTERFACTUAL -->
+            <section class="panel" id="section-counterfactual">
+                <div class="counterfactual-card">
+                    <div class="counterfactual-content">
+                        <div class="panel-kicker">COUNTERFACTUAL INTELLIGENCE</div>
+                        <h3>What would happen if we changed the system?</h3>
+                        <p>
+                            Evaluate hypothetical recovery strategies deterministically against
+                            Incident DNA before requesting human approval.
+                        </p>
+                    </div>
+                    <button class="secondary-button" id="counterfactual-button" type="button">
+                        Run Simulation
+                    </button>
+                </div>
+                <div id="counterfactual-results" class="counterfactual-results"></div>
+            </section>
+
+            <!-- REMEDIATION + APPROVAL WORKFLOW -->
+            <section class="panel remediation-panel" id="section-remediation">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-kicker">CONTROLLED RESPONSE</div>
+                        <h3>Remediation &amp; Approval Console</h3>
+                    </div>
+                    <div class="security-badge">APPROVAL-GATED EXECUTION</div>
+                </div>
+
+                <div class="remediation-layout">
+                    <div class="remediation-form">
+                        <div class="form-group">
+                            <label for="remediation-action">ACTION</label>
+                            <select id="remediation-action">
+                                <option value="restart">Restart deployment</option>
+                                <option value="scale">Scale deployment</option>
+                                <option value="rollback">Rollback deployment</option>
+                                <option value="patch">Patch deployment</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="remediation-namespace">NAMESPACE</label>
+                            <input id="remediation-namespace" value="default">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="remediation-resource">RESOURCE</label>
+                            <input id="remediation-resource" placeholder="deployment-name">
+                        </div>
+
+                        <div class="form-group" id="replica-group">
+                            <label for="remediation-replicas">REPLICAS (FOR SCALE)</label>
+                            <input id="remediation-replicas" type="number" min="0" max="50" value="3">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="remediation-reason">JUSTIFICATION / APPROVER NOTE</label>
+                            <input id="remediation-reason" placeholder="Reason for remediation">
+                        </div>
+
+                        <div class="remediation-actions">
+                            <button id="dry-run-button" class="secondary-button" type="button">
+                                1. Run Dry Run
+                            </button>
+                            <button id="request-approval-button" class="secondary-button" type="button">
+                                2. Request Approval
+                            </button>
+                            <button id="execute-button" class="primary-button" type="button">
+                                3. Execute Approved
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="remediation-safety">
+                        <div class="safety-header">
+                            <span class="status-dot"></span>
+                            Safety Controls
+                        </div>
+                        <div class="safety-item">Dry-run validation (zero cluster changes)</div>
+                        <div class="safety-item">Action-hash bound human approval + TTL</div>
+                        <div class="safety-item">Persistent SQLite audit logging</div>
+                        <div class="safety-item">Before/after state &amp; outcome verification</div>
+
+                        <div class="approval-box" id="active-approval-box">
+                            <div class="fact-label">ACTIVE APPROVAL REQUEST</div>
+                            <div id="active-approval-summary">None requested for current action.</div>
+                            <div id="active-approval-actions" class="approval-decision-row" hidden>
+                                <button id="approve-request-button" class="secondary-button compact-btn" type="button">Approve</button>
+                                <button id="reject-request-button" class="danger-button compact-btn" type="button">Reject</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="remediation-result" class="remediation-result" hidden></div>
+            </section>
+
+            <!-- APPROVALS + EXECUTION AUDIT TRAIL -->
+            <section class="analysis-grid" id="section-audit">
+                <section class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">HUMAN GOVERNANCE</div>
+                            <h3>Approval Requests</h3>
+                        </div>
+                        <button id="refresh-approvals-button" class="panel-action" type="button">Refresh</button>
+                    </div>
+                    <div id="approvals-list" class="evidence-list">
+                        <div class="empty-dashboard">
+                            <strong>No approval requests</strong>
+                            <span>Approval requests bound to exact actions appear here.</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-kicker">PERSISTENT LEDGER</div>
+                            <h3>Execution &amp; Audit History</h3>
+                        </div>
+                        <button id="refresh-audit-button" class="panel-action" type="button">Refresh</button>
+                    </div>
+                    <div id="audit-history" class="evidence-list">
+                        <div class="empty-dashboard">
+                            <strong>No audit entries yet</strong>
+                            <span>Dry runs, policy denials, and approved executions are logged here.</span>
+                        </div>
+                    </div>
+                </section>
+            </section>
+
+            <!-- SYSTEM HEALTH & INTEGRATION STATUS -->
+            <section class="panel" id="section-health">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-kicker">PLATFORM DIAGNOSTICS</div>
+                        <h3>System Health &amp; Integrations</h3>
+                    </div>
+                    <button id="refresh-health-button" class="panel-action" type="button">Check Health</button>
+                </div>
+                <div id="system-health-grid" class="health-cards-grid">
+                    <div class="empty-dashboard">
+                        <strong>Checking system health...</strong>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FOOTER -->
+            <footer class="footer">
+                <div>SentinelOps Incident Intelligence Platform</div>
+                <div>Kubernetes · Prometheus · Loki · Jaeger · RAG · Guarded Remediation</div>
+            </footer>
+
+        </div>
     </main>
 
+</div>
 
-    <script src="api.js"></script>
-    <script src="app.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+
 </body>
 </html>

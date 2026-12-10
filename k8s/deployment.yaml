@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sentinelops-config
+  namespace: default
+data:
+  SENTINELOPS_ENVIRONMENT: "production"
+  SENTINELOPS_KUBE_IN_CLUSTER: "true"
+  SENTINELOPS_KUBERNETES_NAMESPACE: "default"
+  SENTINELOPS_DB_PATH: "/app/data/sentinelops.db"
+  PROMETHEUS_URL: "http://prometheus-server.monitoring.svc.cluster.local:9090"
+  LOKI_URL: "http://loki.monitoring.svc.cluster.local:3100"
+  JAEGER_URL: "http://jaeger-query.monitoring.svc.cluster.local:16686"
+  LLM_PROVIDER: "auto"
+  GROQ_MODEL: "llama-3.3-70b-versatile"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sentinelops
+  namespace: default
+  labels:
+    app: sentinelops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sentinelops
+  template:
+    metadata:
+      labels:
+        app: sentinelops
+    spec:
+      serviceAccountName: sentinelops
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: sentinelops
+          image: sentinelops:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: sentinelops-config
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sentinelops
+  namespace: default
+spec:
+  selector:
+    app: sentinelops
+  ports:
+    - port: 80
+      targetPort: 8000
+      protocol: TCP
+  type: ClusterIP

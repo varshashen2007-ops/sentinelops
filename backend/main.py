@@ -1,26 +1,17 @@
-from fastapi import FastAPI
+from __future__ import annotations
 
+import uvicorn
+
+from backend.api.app import app
 from backend.config import settings
 
-
-app = FastAPI(
-    title=settings.app_name,
-    description="AI-powered Kubernetes incident intelligence platform",
-    version="0.1.0",
-)
+__all__ = ["app"]
 
 
-@app.get("/")
-async def root():
-    return {
-        "service": settings.app_name,
-        "status": "running",
-        "environment": settings.environment,
-    }
-
-
-@app.get("/health")
-async def health():
-    return {
-        "status": "healthy",
-    }
+if __name__ == "__main__":
+    uvicorn.run(
+        "backend.api.app:app",
+        host=settings.host,
+        port=settings.port,
+        reload=settings.environment == "development",
+    )

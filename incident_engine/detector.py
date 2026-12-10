@@ -87,8 +87,29 @@ class KubernetesFailureDetector(BaseDetector):
             reason = str(data.get("reason", "")).lower()
             message = str(data.get("message", "")).lower()
             status = str(data.get("status", "")).lower()
+            phase = str(data.get("phase", "")).lower()
 
-            text = f"{reason} {message} {status}"
+            container_parts: list[str] = []
+            for container in data.get("containers") or []:
+                if not isinstance(container, dict):
+                    continue
+                state = container.get("state") or {}
+                last_state = container.get("last_state") or {}
+                waiting = state.get("waiting") or {}
+                terminated = state.get("terminated") or {}
+                last_term = last_state.get("terminated") or {}
+                for part in (
+                    waiting.get("reason"),
+                    waiting.get("message"),
+                    terminated.get("reason"),
+                    terminated.get("message"),
+                    last_term.get("reason"),
+                    last_term.get("message"),
+                ):
+                    if part:
+                        container_parts.append(str(part).lower())
+
+            text = f"{reason} {message} {status} {phase} {' '.join(container_parts)}"
 
             title = None
             severity = "warning"
@@ -99,6 +120,10 @@ class KubernetesFailureDetector(BaseDetector):
 
             elif "oomkilled" in text:
                 title = "OOMKilled"
+                severity = "critical"
+
+            elif "imagepullbackoff" in text or "errimagepull" in text:
+                title = "ImagePullBackOff"
                 severity = "critical"
 
             elif "failedscheduling" in text:
@@ -119,6 +144,21 @@ class KubernetesFailureDetector(BaseDetector):
             ):
                 title = "Readiness Failure"
                 severity = "warning"
+
+            elif (
+                item.evidence_type == "deployment"
+                and (data.get("desired_replicas") or 0) > (data.get("available_replicas") or 0)
+            ):
+                title = "Deployment Unavailable"
+                severity = "high"
+
+            elif item.evidence_type == "node" and (
+                str(data.get("memory_pressure", "")).lower() == "true"
+                or str(data.get("disk_pressure", "")).lower() == "true"
+                or str(data.get("pid_pressure", "")).lower() == "true"
+            ):
+                title = "Node Resource Pressure"
+                severity = "high"
 
             if title is None:
                 continue
